@@ -1,3 +1,56 @@
+
+import uuid
+
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 
-# Create your models here.
+
+class PrivateDocumentStorage(FileSystemStorage):
+    """Storage backend that never generates public file URLs."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs["location"] = settings.PRIVATE_MEDIA_ROOT
+        kwargs["base_url"] = "/private-disabled/"
+        super().__init__(*args, **kwargs)
+
+    def url(self, name):
+        raise NotImplementedError(
+            "Private documents cannot be accessed through direct URLs."
+        )
+
+
+private_storage = PrivateDocumentStorage()
+
+
+def private_document_path(instance, filename):
+    """Generate an unpredictable filename for private documents."""
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+    return f"private_documents/{uuid.uuid4().hex}.{extension}"
+
+
+class Document(models.Model):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="owned_documents"
+    )
+
+    title = models.CharField(max_length=200)
+
+    original_filename = models.CharField(max_length=255)
+
+    file = models.FileField(
+        upload_to=private_document_path,
+        storage=private_storage
+    )
+
+    file_size = models.PositiveBigIntegerField(default=0)
+
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+
+    def __str__(self):
+        return self.title

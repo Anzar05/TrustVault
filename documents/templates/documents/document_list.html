@@ -1,0 +1,202 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Documents | TrustVault</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 35px 20px;
+            background: #101827;
+            color: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 950px;
+            margin: auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 30px;
+        }
+
+        .subtitle {
+            color: #aab7c8;
+            margin-top: 8px;
+        }
+
+        a.button {
+            display: inline-block;
+            padding: 12px 18px;
+            background: #10b981;
+            color: #06251d;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        .document-card {
+            background: #1c293b;
+            border: 1px solid #34445a;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 12px;
+        }
+
+        .document-title {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .document-info {
+            margin-top: 10px;
+            color: #aab7c8;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 18px;
+        }
+
+        .action-button {
+            display: inline-block;
+            padding: 10px 16px;
+            border-radius: 7px;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .view-button {
+            background: #10b981;
+            color: #06251d;
+        }
+
+        .download-button {
+            background: #334155;
+            color: white;
+            border: 1px solid #64748b;
+        }
+
+        .empty {
+            padding: 45px 20px;
+            background: #1c293b;
+            border-radius: 12px;
+            text-align: center;
+            color: #aab7c8;
+        }
+
+        .logout {
+            color: #f8fafc;
+            text-decoration: none;
+        }
+
+        a:focus-visible {
+            outline: 3px solid #34d399;
+            outline-offset: 3px;
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <div class="header">
+        <div>
+            <h1>My Documents</h1>
+            <p class="subtitle">Your private document workspace</p>
+        </div>
+
+        <a href="{% url 'upload_document' %}" class="button">
+            + Upload Document
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
+    {% if documents %}
+        {% for document in documents %}
+            <div class="document-card">
+
+                <div class="document-title">
+                    {{ document.title }}
+                </div>
+
+                <div class="document-info">
+                    File: {{ document.original_filename }}
+                </div>
+
+                <div class="document-info">
+                    Size: {{ document.file_size|filesizeformat }}
+                </div>
+
+                <div class="document-info">
+                    Uploaded: {{ document.uploaded_at|date:"d M Y, h:i A" }}
+                </div>
+
+                <div class="document-info">
+                    Status: Private - only you can access this document.
+                </div>
+
+                <div class="actions">
+
+                    <a
+                        href="{% url 'view_document' document.id %}"
+                        class="action-button view-button"
+                        target="_blank"
+                        rel="noopener noreferrer">
+                        View Document
+                    </a>
+
+                    <a
+                        href="{% url 'download_document' document.id %}"
+                        class="action-button download-button">
+                        Download
+                    </a>
+
+                </div>
+
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty">
+            <h2>No documents yet</h2>
+            <p>Upload your first document to get started.</p>
+        </div>
+    {% endif %}
+
+    <p style="margin-top:30px;">
+        <a href="{% url 'dashboard' %}" class="logout">
+            &larr; Back to Dashboard
+        </a>
+    </p>
+
+</div>
+</body>
+</html>

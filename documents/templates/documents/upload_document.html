@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Document | TrustVault</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px 18px;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #101827;
+            color: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 520px;
+            padding: 32px;
+            background: #1c293b;
+            border: 1px solid #34445a;
+            border-radius: 15px;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 27px;
+        }
+
+        .subtitle {
+            color: #aab7c8;
+            line-height: 1.6;
+        }
+
+        label {
+            display: block;
+            margin-top: 22px;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            background: #101827;
+            color: white;
+            border: 1px solid #43536b;
+            border-radius: 8px;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 25px;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            background: #10b981;
+            color: #06251d;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .errorlist {
+            color: #fca5a5;
+        }
+
+        .help {
+            margin-top: 12px;
+            color: #aab7c8;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 22px;
+            color: #6ee7b7;
+            text-decoration: none;
+        }
+    </style>
+</head>
+
+<body>
+<div class="card">
+
+    <h1>Upload Document</h1>
+
+    <p class="subtitle">
+        Upload a document to your private TrustVault workspace.
+        Only your account can access it by default.
+    </p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+
+        {{ form.non_field_errors }}
+
+        <label for="{{ form.title.id_for_label }}">
+            Document Title
+        </label>
+        {{ form.title }}
+        {{ form.title.errors }}
+
+        <label for="{{ form.file.id_for_label }}">
+            Select Document
+        </label>
+        {{ form.file }}
+        {{ form.file.errors }}
+
+        <p class="help">
+            Allowed: PDF, DOCX, XLSX, TXT, JPG and PNG.<br>
+            Maximum size: 10 MB.
+        </p>
+
+        <button type="submit">
+            Upload Securely
+        </button>
+    </form>
+
+    <a href="{% url 'document_list' %}">
+        ← Back to My Documents
+    </a>
+
+</div>
+</body>
+</html>
