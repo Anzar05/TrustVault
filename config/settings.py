@@ -1,15 +1,23 @@
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
-# Build paths inside the project
+
+# --------------------------------------------------
+# BASE DIRECTORY AND ENVIRONMENT
+# --------------------------------------------------
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load environment variables from .env
 load_dotenv(BASE_DIR / ".env")
 
-# Security settings
+
+# --------------------------------------------------
+# SECURITY SETTINGS
+# --------------------------------------------------
+
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 if not SECRET_KEY:
@@ -26,7 +34,11 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
-# Application definition
+
+# --------------------------------------------------
+# APPLICATIONS
+# --------------------------------------------------
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -41,6 +53,11 @@ INSTALLED_APPS = [
     "audit",
 ]
 
+
+# --------------------------------------------------
+# MIDDLEWARE
+# --------------------------------------------------
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -50,6 +67,11 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+
+# --------------------------------------------------
+# URL AND TEMPLATE CONFIGURATION
+# --------------------------------------------------
 
 ROOT_URLCONF = "config.urls"
 
@@ -70,7 +92,11 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# PostgreSQL database configuration
+
+# --------------------------------------------------
+# POSTGRESQL DATABASE
+# --------------------------------------------------
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
@@ -79,11 +105,15 @@ DATABASES = {
         "PASSWORD": os.getenv("DB_PASSWORD"),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "5434"),
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": 0,
     }
 }
 
-# Password validation
+
+# --------------------------------------------------
+# PASSWORD VALIDATION
+# --------------------------------------------------
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
@@ -99,7 +129,11 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-# Internationalization
+
+# --------------------------------------------------
+# INTERNATIONALIZATION
+# --------------------------------------------------
+
 LANGUAGE_CODE = "en-in"
 
 TIME_ZONE = "Asia/Kolkata"
@@ -108,18 +142,36 @@ USE_I18N = True
 
 USE_TZ = True
 
-# Static files
+
+# --------------------------------------------------
+# STATIC FILES
+# --------------------------------------------------
+
 STATIC_URL = "static/"
+
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-# Uploaded files
-MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
 
-# Default primary key field type
+# --------------------------------------------------
+# PRIVATE DOCUMENT STORAGE
+# --------------------------------------------------
+
+PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
+
+
+# --------------------------------------------------
+# DEFAULT PRIMARY KEY
+# --------------------------------------------------
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# TrustVault authentication settings
+
+# --------------------------------------------------
+# AUTHENTICATION SETTINGS
+# --------------------------------------------------
+
 LOGIN_URL = "/login/"
+
 LOGIN_REDIRECT_URL = "/dashboard/"
+
 LOGOUT_REDIRECT_URL = "/login/"

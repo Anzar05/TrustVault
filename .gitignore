@@ -22,3 +22,6 @@ staticfiles/
 # Testing files
 .pytest_cache/
 .coverage
+
+# Private uploaded documents
+private_media/
