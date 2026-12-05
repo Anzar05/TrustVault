@@ -13,6 +13,9 @@ from django.views.decorators.http import require_POST
 from .forms import DocumentUploadForm, DocumentShareForm
 from .models import Document, DocumentShare
 
+from audit.models import AuditEvent
+from audit.services import record_event
+
 
 @login_required
 def document_list(request):
@@ -55,6 +58,7 @@ def document_list(request):
 def upload_document(request):
     """
     Allow authenticated users to upload private documents.
+    Record the upload in the same transaction.
     """
 
     if request.method == "POST":
@@ -68,12 +72,23 @@ def upload_document(request):
                 with transaction.atomic():
                     document = form.save(commit=False)
                     document.owner = request.user
+
                     uploaded_file = request.FILES["file"]
 
                     document.original_filename = uploaded_file.name
                     document.file_size = uploaded_file.size
 
                     document.save()
+
+                    record_event(
+                        actor=request.user,
+                        action=AuditEvent.Action.UPLOAD,
+                        document=document,
+                        details={
+                            "filename": document.original_filename,
+                            "file_size": document.file_size,
+                        }
+                    )
 
                 messages.success(
                     request,
@@ -102,6 +117,7 @@ def upload_document(request):
 def share_document(request, document_id):
     """
     Allow only the document owner to share a document.
+    Record successful sharing in the same transaction.
     """
 
     document = get_object_or_404(
@@ -138,6 +154,7 @@ def share_document(request, document_id):
                         if existing_share:
                             existing_share.permission = permission
                             existing_share.shared_by = request.user
+
                             existing_share.save(
                                 update_fields=[
                                     "permission",
@@ -152,6 +169,17 @@ def share_document(request, document_id):
                                 shared_with=recipient,
                                 permission=permission,
                             )
+
+                        record_event(
+                            actor=request.user,
+                            action=AuditEvent.Action.SHARE,
+                            document=document,
+                            details={
+                                "recipient_id": recipient.pk,
+                                "recipient_username": recipient.username,
+                                "permission": permission,
+                            }
+                        )
 
                     messages.success(
                         request,
@@ -221,37 +249,51 @@ def get_accessible_document(
 @login_required
 def view_document(request, document_id):
     """
-    Display a document after checking access permissions.
+    Allow owners and authorized recipients to view documents.
+    Record each authorized view.
     """
 
     document = get_accessible_document(
         document_id,
-        request.user
+        request.user,
+        require_download=False
     )
 
-    allowed_types = [
+    allowed_content_types = {
         "application/pdf",
         "image/jpeg",
         "image/png",
         "text/plain",
-    ]
+    }
 
-    content_type, encoding = mimetypes.guess_type(
+    content_type, _ = mimetypes.guess_type(
         document.original_filename
     )
 
-    if content_type not in allowed_types:
-        raise Http404("Preview is not available for this file type.")
+    if content_type not in allowed_content_types:
+        raise Http404(
+            "This file type cannot be viewed in the browser."
+        )
+
+    record_event(
+        actor=request.user,
+        action=AuditEvent.Action.VIEW,
+        document=document,
+        details={
+            "filename": document.original_filename,
+        },
+    )
+
+    file_handle = document.file.open("rb")
 
     response = FileResponse(
-        document.file.open("rb"),
-        content_type=content_type
+        file_handle,
+        content_type=content_type,
     )
 
     response["Content-Disposition"] = (
         f'inline; filename="{document.original_filename}"'
     )
-
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, no-store"
     response["Content-Security-Policy"] = "sandbox"
@@ -262,7 +304,8 @@ def view_document(request, document_id):
 @login_required
 def download_document(request, document_id):
     """
-    Download a document only if the user has download permission.
+    Allow only owners and recipients with download permission
+    to download documents. Record each authorized download request.
     """
 
     document = get_accessible_document(
@@ -271,10 +314,24 @@ def download_document(request, document_id):
         require_download=True
     )
 
+    record_event(
+        actor=request.user,
+        action=AuditEvent.Action.DOWNLOAD,
+        document=document,
+        details={
+            "filename": document.original_filename,
+        },
+    )
+
+    file_handle = document.file.open("rb")
+
     response = FileResponse(
-        document.file.open("rb"),
-        as_attachment=True,
-        filename=document.original_filename
+        file_handle,
+        content_type="application/octet-stream",
+    )
+
+    response["Content-Disposition"] = (
+        f'attachment; filename="{document.original_filename}"'
     )
 
     response["X-Content-Type-Options"] = "nosniff"
@@ -289,8 +346,8 @@ def revoke_document_access(request, document_id, share_id):
     """
     Allow only the document owner to revoke an active share.
 
-    Preserve the share record and revocation timestamp
-    for future audit history.
+    Preserve the share record and revocation timestamp.
+    Record revocation in the same database transaction.
     """
 
     with transaction.atomic():
@@ -310,6 +367,17 @@ def revoke_document_access(request, document_id, share_id):
                 "is_active",
                 "revoked_at"
             ]
+        )
+
+        record_event(
+            actor=request.user,
+            action=AuditEvent.Action.REVOKE,
+            document=share.document,
+            details={
+                "recipient_id": share.shared_with_id,
+                "recipient_username": share.shared_with.username,
+                "permission": share.permission,
+            }
         )
 
     messages.success(

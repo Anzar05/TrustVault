@@ -1,130 +1,123 @@
-\# TrustVault - Threat Model
 
+# TrustVault – Security Threat Model
 
+## 1. Project Overview
 
-\## 1. Unauthorized Document Access
+TrustVault is a secure document-sharing application built using Django and PostgreSQL.
 
-Threat:
+It allows authenticated users to upload private documents and share them with registered users using specific permissions.
 
-A user changes a document ID to access another
+The system supports:
+- Owner-only document access by default.
+- View-only and download permissions.
+- Immediate access revocation.
+- Server-side authorization checks.
+- Tamper-evident audit logging.
 
-user's private document.
+## 2. Assets to Protect
 
+1. Uploaded private documents.
+2. User accounts and authentication sessions.
+3. Document ownership information.
+4. Document-sharing permissions.
+5. Audit history and integrity hashes.
+6. User and document metadata.
 
+## 3. Threats and Mitigations
 
-Protection:
+### Threat 1: Unauthorized Document Access
 
-Server-side object-level authorization.
+**Risk:** A user may try to access another user's document by changing a document ID or URL.
 
+**Mitigation:**
+- Require authentication.
+- Check document ownership or active sharing permission on the server.
+- Return an inaccessible response when authorization fails.
+- Do not expose private document storage through public URLs.
 
+**Security Goal:** G1 – Unauthorized access prevention.
 
-Verification:
+### Threat 2: Access After Revocation
 
-Test access using a different authenticated user.
+**Risk:** A recipient may try to access a document using an old URL after the owner revokes permission.
 
+**Mitigation:**
+- Store sharing permissions in the database.
+- Mark revoked shares as inactive.
+- Check the current sharing status on every document request.
+- Do not rely on previously issued public links.
 
+**Security Goal:** G2 – Immediate access revocation.
 
-Status: Not implemented.
+### Threat 3: View-Only User Downloads a Document
 
+**Risk:** A user with view-only permission may attempt to download a document directly.
 
+**Mitigation:**
+- Enforce permission checks on the server.
+- Require download permission for download requests.
+- Do not rely only on hiding download buttons in the interface.
 
-\## 2. Unauthorized Download
+**Security Goal:** G3 – Permission enforcement.
 
-Threat:
+### Threat 4: Unauthorized Sharing or Deletion
 
-A view-only user directly requests the download endpoint.
+**Risk:** A recipient may attempt to share, revoke, or delete another user's document.
 
+**Mitigation:**
+- Restrict sharing and revocation to the document owner.
+- Check ownership before performing sensitive operations.
+- Require POST requests for state-changing operations.
+- Apply authentication and authorization checks.
 
+**Security Goal:** G4 – Owner-only controls.
 
-Protection:
+### Threat 5: Audit Log Modification
 
-Check download permission on the server.
+**Risk:** An attacker or administrator may attempt to modify or delete audit records.
 
+**Mitigation:**
+- Calculate SHA-256 hashes for audit events.
+- Link each event to the previous event hash.
+- Maintain an audit chain head with the last hash and event count.
+- Reject normal model-level updates and deletions.
+- Make audit records read-only in Django Admin.
+- Verify the chain using `python manage.py verify_audit_chain`.
 
+**Security Goal:** G5 – Tamper-evident audit trail.
 
-Verification:
+### Threat 6: Sensitive Information Exposure
 
-Attempt a direct HTTP download request.
+**Risk:** Private documents or sensitive metadata may be exposed through public media URLs or improperly configured storage.
 
+**Mitigation:**
+- Store documents in private storage.
+- Serve documents through authenticated Django views.
+- Apply private and no-store response headers.
+- Avoid exposing direct public file URLs.
 
+## 4. Security Testing
 
-Status: Not implemented.
-
-
-
-\## 3. Access After Revocation
-
-Threat:
-
-A previously authorized user reuses an old document URL.
-
-
-
-Protection:
-
-Check current permission on every document request.
-
-
-
-Verification:
-
-Revoke access and retry the previous URL.
-
-
-
-Status: Not implemented.
-
-
-
-\## 4. Unauthorized Sharing
-
-Threat:
-
-A non-owner attempts to grant access to another user.
-
-
-
-Protection:
-
-Enforce document ownership on the server.
-
-
-
-Verification:
-
-Attempt sharing with another user's document ID.
-
-
-
-Status: Not implemented.
-
-
-
-\## 5. Audit Log Tampering
-
-Threat:
-
-An application user attempts to modify or delete
-
-security audit records.
-
-
-
-Protection:
-
-Append-only audit design, database restrictions
-
-and cryptographic hash verification.
-
-
-
-Verification:
-
-Attempt modification and deletion and verify
-
-the integrity chain.
-
-
-
-Status: Not implemented.
-
+The project includes automated tests for:
+
+- Authentication and session handling.
+- Document ownership checks.
+- Shared-document access.
+- View-only and download permissions.
+- Revoked access.
+- Unauthorized sharing and revocation.
+- Audit hash generation and verification.
+- Audit event modification and deletion detection.
+- Audit integrity after user or document deletion.
+
+## 5. Known Limitations and Future Improvements
+
+- SHA-256 hash chaining detects changes when the stored chain is compared with its expected integrity state. An attacker with unrestricted database access may alter both events and the chain head.
+- Stronger protection can be added using externally stored signed checkpoints or HMAC keys kept outside the database.
+- A recipient who legitimately views or downloads a document may still copy, photograph, or redistribute its contents.
+- Production deployment should use HTTPS, secure session cookies, restricted database credentials, and private persistent file storage.
+- Malware scanning and file-content validation should be considered for production uploads.
+
+## 6. Conclusion
+
+TrustVault applies server-side authorization, permission-based document sharing, immediate revocation, private file storage, and hash-linked audit records to reduce document security risks.
