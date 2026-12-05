@@ -1,11 +1,14 @@
 
 import mimetypes
 
+from django.db import transaction
+from django.db.models import Prefetch
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .forms import DocumentUploadForm, DocumentShareForm
 from .models import Document, DocumentShare
@@ -14,11 +17,20 @@ from .models import Document, DocumentShare
 @login_required
 def document_list(request):
     """
-    Display owned documents and documents actively shared with the user.
+    Display documents owned by the user and documents
+    actively shared with the user.
     """
 
     documents = Document.objects.filter(
         owner=request.user
+    ).prefetch_related(
+        Prefetch(
+            "shares",
+            queryset=DocumentShare.objects.filter(
+                is_active=True
+            ).select_related("shared_with"),
+            to_attr="active_shares",
+        )
     ).order_by("-uploaded_at")
 
     shared_documents = DocumentShare.objects.filter(
@@ -42,22 +54,24 @@ def document_list(request):
 @login_required
 def upload_document(request):
     """
-    Upload a document and assign ownership on the server.
+    Allow authenticated users to upload private documents.
     """
 
     if request.method == "POST":
-        form = DocumentUploadForm(request.POST, request.FILES)
+        form = DocumentUploadForm(
+            request.POST,
+            request.FILES
+        )
 
         if form.is_valid():
             try:
                 with transaction.atomic():
                     document = form.save(commit=False)
-
                     document.owner = request.user
-                    document.original_filename = (
-                        request.FILES["file"].name[:255]
-                    )
-                    document.file_size = request.FILES["file"].size
+                    uploaded_file = request.FILES["file"]
+
+                    document.original_filename = uploaded_file.name
+                    document.file_size = uploaded_file.size
 
                     document.save()
 
@@ -71,7 +85,7 @@ def upload_document(request):
             except Exception:
                 messages.error(
                     request,
-                    "Upload failed. Please try again."
+                    "The document could not be uploaded. Please try again."
                 )
 
     else:
@@ -87,7 +101,7 @@ def upload_document(request):
 @login_required
 def share_document(request, document_id):
     """
-    Only the document owner can share their document.
+    Allow only the document owner to share a document.
     """
 
     document = get_object_or_404(
@@ -106,37 +120,51 @@ def share_document(request, document_id):
             recipient = form.cleaned_data["shared_with"]
             permission = form.cleaned_data["permission"]
 
-            # Enforce the owner restriction on the server.
-            if recipient.pk == document.owner_id:
-                raise Http404("Invalid recipient.")
+            if recipient == request.user:
+                form.add_error(
+                    "shared_with",
+                    "You cannot share a document with yourself."
+                )
 
-            with transaction.atomic():
-                existing_share = DocumentShare.objects.filter(
-                    document=document,
-                    shared_with=recipient,
-                    is_active=True
-                ).first()
+            else:
+                try:
+                    with transaction.atomic():
+                        existing_share = DocumentShare.objects.filter(
+                            document=document,
+                            shared_with=recipient,
+                            is_active=True
+                        ).first()
 
-                if existing_share:
-                    existing_share.permission = permission
-                    existing_share.shared_by = request.user
-                    existing_share.save(
-                        update_fields=["permission", "shared_by"]
+                        if existing_share:
+                            existing_share.permission = permission
+                            existing_share.shared_by = request.user
+                            existing_share.save(
+                                update_fields=[
+                                    "permission",
+                                    "shared_by"
+                                ]
+                            )
+
+                        else:
+                            DocumentShare.objects.create(
+                                document=document,
+                                shared_by=request.user,
+                                shared_with=recipient,
+                                permission=permission,
+                            )
+
+                    messages.success(
+                        request,
+                        f"Document shared with {recipient.username}."
                     )
-                else:
-                    DocumentShare.objects.create(
-                        document=document,
-                        shared_by=request.user,
-                        shared_with=recipient,
-                        permission=permission
+
+                    return redirect("document_list")
+
+                except Exception:
+                    messages.error(
+                        request,
+                        "Sharing failed. Please try again."
                     )
-
-            messages.success(
-                request,
-                "Document sharing permission saved successfully."
-            )
-
-            return redirect("document_list")
 
     else:
         form = DocumentShareForm(owner=request.user)
@@ -145,17 +173,23 @@ def share_document(request, document_id):
         request,
         "documents/share_document.html",
         {
-            "document": document,
             "form": form,
+            "document": document,
         }
     )
 
 
-def get_accessible_document(document_id, user, require_download=False):
+def get_accessible_document(
+    document_id,
+    user,
+    require_download=False
+):
     """
-    Check current database access for every document request.
-    Owners always have access.
-    Recipients need an active share with the required permission.
+    Check whether a user has permission to access a document.
+
+    The owner always has access.
+    Other users require an active share.
+    Download requires explicit download permission.
     """
 
     document = get_object_or_404(
@@ -163,7 +197,7 @@ def get_accessible_document(document_id, user, require_download=False):
         id=document_id
     )
 
-    if document.owner_id == user.pk:
+    if document.owner_id == user.id:
         return document
 
     share = DocumentShare.objects.filter(
@@ -172,7 +206,7 @@ def get_accessible_document(document_id, user, require_download=False):
         is_active=True
     ).first()
 
-    if share is None:
+    if not share:
         raise Http404("Document not found.")
 
     if (
@@ -187,7 +221,7 @@ def get_accessible_document(document_id, user, require_download=False):
 @login_required
 def view_document(request, document_id):
     """
-    Allow the owner and active shared recipients to view a document.
+    Display a document after checking access permissions.
     """
 
     document = get_accessible_document(
@@ -195,35 +229,27 @@ def view_document(request, document_id):
         request.user
     )
 
-    allowed_inline_types = {
-        ".pdf": "application/pdf",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".txt": "text/plain",
-    }
+    allowed_types = [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "text/plain",
+    ]
 
-    extension = (
-        "." + document.original_filename.rsplit(".", 1)[-1].lower()
-        if "." in document.original_filename
-        else ""
+    content_type, encoding = mimetypes.guess_type(
+        document.original_filename
     )
 
-    content_type = allowed_inline_types.get(extension)
-
-    if content_type is None:
-        raise Http404("This file type cannot be viewed inline.")
-
-    try:
-        file_handle = document.file.open("rb")
-    except (FileNotFoundError, OSError, ValueError):
-        raise Http404("Document file is unavailable.")
+    if content_type not in allowed_types:
+        raise Http404("Preview is not available for this file type.")
 
     response = FileResponse(
-        file_handle,
-        as_attachment=False,
-        filename=document.original_filename,
+        document.file.open("rb"),
         content_type=content_type
+    )
+
+    response["Content-Disposition"] = (
+        f'inline; filename="{document.original_filename}"'
     )
 
     response["X-Content-Type-Options"] = "nosniff"
@@ -236,7 +262,7 @@ def view_document(request, document_id):
 @login_required
 def download_document(request, document_id):
     """
-    Allow the owner and recipients with download permission to download.
+    Download a document only if the user has download permission.
     """
 
     document = get_accessible_document(
@@ -245,24 +271,50 @@ def download_document(request, document_id):
         require_download=True
     )
 
-    try:
-        file_handle = document.file.open("rb")
-    except (FileNotFoundError, OSError, ValueError):
-        raise Http404("Document file is unavailable.")
-
-    content_type = (
-        mimetypes.guess_type(document.original_filename)[0]
-        or "application/octet-stream"
-    )
-
     response = FileResponse(
-        file_handle,
+        document.file.open("rb"),
         as_attachment=True,
-        filename=document.original_filename,
-        content_type=content_type
+        filename=document.original_filename
     )
 
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, no-store"
 
     return response
+
+
+@login_required
+@require_POST
+def revoke_document_access(request, document_id, share_id):
+    """
+    Allow only the document owner to revoke an active share.
+
+    Preserve the share record and revocation timestamp
+    for future audit history.
+    """
+
+    with transaction.atomic():
+        share = get_object_or_404(
+            DocumentShare.objects.select_for_update(),
+            id=share_id,
+            document_id=document_id,
+            document__owner=request.user,
+            is_active=True
+        )
+
+        share.is_active = False
+        share.revoked_at = timezone.now()
+
+        share.save(
+            update_fields=[
+                "is_active",
+                "revoked_at"
+            ]
+        )
+
+    messages.success(
+        request,
+        f"Access revoked for {share.shared_with.username}."
+    )
+
+    return redirect("document_list")

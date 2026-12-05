@@ -68,8 +68,14 @@ class DocumentSecurityTests(TransactionTestCase):
             permission=permission
         )
 
+    def revoke_url(self, share):
+        return reverse(
+            "revoke_document_access",
+            args=[self.document.id, share.id]
+        )
+
     # --------------------------------------------------
-    # EXISTING AUTHENTICATION AND OWNER SECURITY TESTS
+    # AUTHENTICATION AND OWNER SECURITY TESTS
     # --------------------------------------------------
 
     def test_unauthenticated_user_cannot_view_document(self):
@@ -249,3 +255,94 @@ class DocumentSecurityTests(TransactionTestCase):
         )
 
         self.assertEqual(share.shared_by, self.owner)
+
+    # --------------------------------------------------
+    # DOCUMENT REVOCATION SECURITY TESTS
+    # --------------------------------------------------
+
+    def test_owner_can_revoke_active_document_share(self):
+        share = self.create_share(
+            DocumentShare.Permission.DOWNLOAD
+        )
+
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            self.revoke_url(share)
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("document_list")
+        )
+
+        share.refresh_from_db()
+
+        self.assertFalse(share.is_active)
+        self.assertIsNotNone(share.revoked_at)
+
+    def test_revoked_recipient_cannot_view_old_document_url(self):
+        share = self.create_share(
+            DocumentShare.Permission.VIEW
+        )
+
+        self.client.force_login(self.owner)
+
+        self.client.post(self.revoke_url(share))
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.view_url)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_revoked_recipient_cannot_download_old_document_url(self):
+        share = self.create_share(
+            DocumentShare.Permission.DOWNLOAD
+        )
+
+        self.client.force_login(self.owner)
+
+        self.client.post(self.revoke_url(share))
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.download_url)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_non_owner_cannot_revoke_document_share(self):
+        share = self.create_share(
+            DocumentShare.Permission.VIEW
+        )
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.post(
+            self.revoke_url(share)
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+        share.refresh_from_db()
+
+        self.assertTrue(share.is_active)
+        self.assertIsNone(share.revoked_at)
+
+    def test_get_request_cannot_revoke_document_share(self):
+        share = self.create_share(
+            DocumentShare.Permission.VIEW
+        )
+
+        self.client.force_login(self.owner)
+
+        response = self.client.get(
+            self.revoke_url(share)
+        )
+
+        self.assertEqual(response.status_code, 405)
+
+        share.refresh_from_db()
+
+        self.assertTrue(share.is_active)
+        self.assertIsNone(share.revoked_at)
