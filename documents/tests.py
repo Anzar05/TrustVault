@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from .models import Document
+from .models import Document, DocumentShare
 
 
 User = get_user_model()
@@ -23,9 +23,11 @@ class DocumentSecurityTests(TransactionTestCase):
             password="OtherPass123!"
         )
 
+        test_content = b"TrustVault confidential test content"
+
         test_file = SimpleUploadedFile(
             "private-note.txt",
-            b"TrustVault confidential test content",
+            test_content,
             content_type="text/plain"
         )
 
@@ -34,7 +36,7 @@ class DocumentSecurityTests(TransactionTestCase):
             title="Private Test Document",
             original_filename="private-note.txt",
             file=test_file,
-            file_size=len(b"TrustVault confidential test content")
+            file_size=len(test_content)
         )
 
         self.view_url = reverse(
@@ -47,11 +49,28 @@ class DocumentSecurityTests(TransactionTestCase):
             args=[self.document.id]
         )
 
+        self.share_url = reverse(
+            "share_document",
+            args=[self.document.id]
+        )
+
     def tearDown(self):
         if self.document.file:
             self.document.file.delete(save=False)
 
         super().tearDown()
+
+    def create_share(self, permission):
+        return DocumentShare.objects.create(
+            document=self.document,
+            shared_by=self.owner,
+            shared_with=self.other_user,
+            permission=permission
+        )
+
+    # --------------------------------------------------
+    # EXISTING AUTHENTICATION AND OWNER SECURITY TESTS
+    # --------------------------------------------------
 
     def test_unauthenticated_user_cannot_view_document(self):
         response = self.client.get(self.view_url)
@@ -121,3 +140,112 @@ class DocumentSecurityTests(TransactionTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Private Test Document")
+
+    # --------------------------------------------------
+    # DOCUMENT SHARING PERMISSION TESTS
+    # --------------------------------------------------
+
+    def test_view_only_recipient_can_view_document(self):
+        self.create_share(DocumentShare.Permission.VIEW)
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.view_url)
+
+        self.assertEqual(response.status_code, 200)
+
+        content = b"".join(response.streaming_content)
+
+        self.assertEqual(
+            content,
+            b"TrustVault confidential test content"
+        )
+
+        response.close()
+
+    def test_view_only_recipient_cannot_download_document(self):
+        self.create_share(DocumentShare.Permission.VIEW)
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.download_url)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_download_permission_recipient_can_view_document(self):
+        self.create_share(DocumentShare.Permission.DOWNLOAD)
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.view_url)
+
+        self.assertEqual(response.status_code, 200)
+
+        response.close()
+
+    def test_download_permission_recipient_can_download_document(self):
+        self.create_share(DocumentShare.Permission.DOWNLOAD)
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.download_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("attachment", response["Content-Disposition"])
+
+        content = b"".join(response.streaming_content)
+
+        self.assertEqual(
+            content,
+            b"TrustVault confidential test content"
+        )
+
+        response.close()
+
+    def test_shared_document_appears_in_recipient_document_list(self):
+        self.create_share(DocumentShare.Permission.VIEW)
+
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(reverse("document_list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Private Test Document")
+        self.assertContains(response, "document_owner")
+        self.assertContains(response, "View Only")
+
+    def test_non_owner_cannot_open_sharing_page(self):
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(self.share_url)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_owner_can_share_document_with_view_permission(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            self.share_url,
+            {
+                "shared_with": self.other_user.pk,
+                "permission": DocumentShare.Permission.VIEW,
+            }
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("document_list")
+        )
+
+        share = DocumentShare.objects.get(
+            document=self.document,
+            shared_with=self.other_user,
+            is_active=True
+        )
+
+        self.assertEqual(
+            share.permission,
+            DocumentShare.Permission.VIEW
+        )
+
+        self.assertEqual(share.shared_by, self.owner)

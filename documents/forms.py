@@ -2,8 +2,12 @@
 from pathlib import Path
 
 from django import forms
+from django.contrib.auth import get_user_model
 
-from .models import Document
+from .models import Document, DocumentShare
+
+
+User = get_user_model()
 
 
 class DocumentUploadForm(forms.ModelForm):
@@ -43,6 +47,32 @@ class DocumentUploadForm(forms.ModelForm):
             )
 
         if uploaded_file.size == 0:
-            raise forms.ValidationError("Empty files are not allowed.")
+            raise forms.ValidationError(
+                "Empty files are not allowed."
+            )
 
         return uploaded_file
+
+
+class DocumentShareForm(forms.Form):
+
+    shared_with = forms.ModelChoiceField(
+        queryset=User.objects.none(),
+        label="Select recipient",
+        empty_label="Choose a registered user"
+    )
+
+    permission = forms.ChoiceField(
+        choices=DocumentShare.Permission.choices,
+        label="Access permission"
+    )
+
+    def __init__(self, *args, owner=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if owner is not None:
+            self.fields["shared_with"].queryset = (
+                User.objects.exclude(
+                    pk=owner.pk
+                ).order_by("username")
+            )

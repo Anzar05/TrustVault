@@ -54,3 +54,57 @@ class Document(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class DocumentShare(models.Model):
+
+    class Permission(models.TextChoices):
+        VIEW = "view", "View Only"
+        DOWNLOAD = "download", "View and Download"
+
+    document = models.ForeignKey(
+        Document,
+        on_delete=models.CASCADE,
+        related_name="shares"
+    )
+
+    shared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="document_shares_created"
+    )
+
+    shared_with = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="document_shares_received"
+    )
+
+    permission = models.CharField(
+        max_length=10,
+        choices=Permission.choices,
+        default=Permission.VIEW
+    )
+
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["document", "shared_with"],
+                condition=models.Q(is_active=True),
+                name="unique_active_document_share"
+            )
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.document.title} shared with "
+            f"{self.shared_with.username} ({self.permission})"
+        )

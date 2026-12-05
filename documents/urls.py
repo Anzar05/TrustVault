@@ -18,6 +18,12 @@ urlpatterns = [
     ),
 
     path(
+        "documents/<int:document_id>/share/",
+        views.share_document,
+        name="share_document"
+    ),
+
+    path(
         "documents/<int:document_id>/view/",
         views.view_document,
         name="view_document"

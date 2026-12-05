@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>My Documents | TrustVault</title>
 
     <style>
@@ -36,6 +37,11 @@
         h1 {
             margin: 0;
             font-size: 30px;
+        }
+
+        h2 {
+            margin-top: 35px;
+            margin-bottom: 18px;
         }
 
         .subtitle {
@@ -100,8 +106,13 @@
             border: 1px solid #64748b;
         }
 
+        .share-button {
+            background: #2563eb;
+            color: white;
+        }
+
         .empty {
-            padding: 45px 20px;
+            padding: 35px 20px;
             background: #1c293b;
             border-radius: 12px;
             text-align: center;
@@ -121,12 +132,15 @@
 </head>
 
 <body>
+
 <div class="container">
 
     <div class="header">
         <div>
             <h1>My Documents</h1>
-            <p class="subtitle">Your private document workspace</p>
+            <p class="subtitle">
+                Your private document workspace
+            </p>
         </div>
 
         <a href="{% url 'upload_document' %}" class="button">
@@ -140,8 +154,13 @@
         {% endfor %}
     {% endif %}
 
+
+    <h2>My Documents</h2>
+
     {% if documents %}
+
         {% for document in documents %}
+
             <div class="document-card">
 
                 <div class="document-title">
@@ -157,11 +176,12 @@
                 </div>
 
                 <div class="document-info">
-                    Uploaded: {{ document.uploaded_at|date:"d M Y, h:i A" }}
+                    Uploaded:
+                    {{ document.uploaded_at|date:"d M Y, h:i A" }}
                 </div>
 
                 <div class="document-info">
-                    Status: Private - only you can access this document.
+                    Status: Owned by you
                 </div>
 
                 <div class="actions">
@@ -180,16 +200,95 @@
                         Download
                     </a>
 
+                    <a
+                        href="{% url 'share_document' document.id %}"
+                        class="action-button share-button">
+                        Share
+                    </a>
+
                 </div>
 
             </div>
+
         {% endfor %}
+
     {% else %}
+
         <div class="empty">
-            <h2>No documents yet</h2>
-            <p>Upload your first document to get started.</p>
+            <p>You have not uploaded any documents yet.</p>
         </div>
+
     {% endif %}
+
+
+    <h2>Shared With Me</h2>
+
+    {% if shared_documents %}
+
+        {% for share in shared_documents %}
+
+            <div class="document-card">
+
+                <div class="document-title">
+                    {{ share.document.title }}
+                </div>
+
+                <div class="document-info">
+                    File: {{ share.document.original_filename }}
+                </div>
+
+                <div class="document-info">
+                    Shared by: {{ share.document.owner.username }}
+                </div>
+
+                <div class="document-info">
+                    Permission:
+                    {% if share.permission == "view" %}
+                        View Only
+                    {% else %}
+                        View and Download
+                    {% endif %}
+                </div>
+
+                <div class="document-info">
+                    Shared:
+                    {{ share.created_at|date:"d M Y, h:i A" }}
+                </div>
+
+                <div class="actions">
+
+                    <a
+                        href="{% url 'view_document' share.document.id %}"
+                        class="action-button view-button"
+                        target="_blank"
+                        rel="noopener noreferrer">
+                        View Document
+                    </a>
+
+                    {% if share.permission == "download" %}
+
+                        <a
+                            href="{% url 'download_document' share.document.id %}"
+                            class="action-button download-button">
+                            Download
+                        </a>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        {% endfor %}
+
+    {% else %}
+
+        <div class="empty">
+            <p>No documents have been shared with you yet.</p>
+        </div>
+
+    {% endif %}
+
 
     <p style="margin-top:30px;">
         <a href="{% url 'dashboard' %}" class="logout">
@@ -198,5 +297,6 @@
     </p>
 
 </div>
+
 </body>
 </html>
