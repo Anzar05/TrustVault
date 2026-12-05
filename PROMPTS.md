@@ -116,7 +116,7 @@ Added actor_id_snapshot and document_id_snapshot fields to preserve original IDs
 Tested hash generation, event chaining, tampering, deletion, append-only protection, and integrity after actor or document deletion. All 10 audit tests passed.
 
 ### Git Commit
-Pending.
+0167abe - Add tamper-evident audit logging and security documentation
 
 
 ## Entry 5 - 05 December 2026
@@ -140,4 +140,4 @@ Added a verification command, configured audit records as read-only in Django Ad
 The command returned a successful audit-chain verification result. The combined account, document, and audit test suite passed all 36 tests.
 
 ### Git Commit
-Pending.
+0167abe - Add tamper-evident audit logging and security documentation
