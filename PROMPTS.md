@@ -1,18 +1,18 @@
-\# TrustVault - AI Prompt and Development Log
+# TrustVault - AI Prompt and Development Log
 
 
 
-\## Entry 1 - 04 December 2026
+## Entry 1 - 04 December 2026
 
 
 
-\### Task
+### Task
 
 Plan the initial architecture of TrustVault.
 
 
 
-\### Prompt
+### Prompt
 
 Help me develop a secure document-sharing application
 
@@ -20,7 +20,7 @@ using Django and PostgreSQL.
 
 
 
-\### AI Output
+### AI Output
 
 Recommended separating accounts, documents and audit
 
@@ -28,7 +28,7 @@ functionality into Django applications.
 
 
 
-\### My Decision
+### My Decision
 
 I selected this architecture because it separates
 
