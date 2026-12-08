@@ -5,9 +5,14 @@ from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.db import models
 
+from .storage_backends import PrivateSupabaseStorage
+
 
 class PrivateDocumentStorage(FileSystemStorage):
-    """Storage backend that never generates public file URLs."""
+    """
+    Legacy storage class retained for existing migration compatibility.
+    Current document uploads use PrivateSupabaseStorage.
+    """
 
     def __init__(self, *args, **kwargs):
         kwargs["location"] = settings.PRIVATE_MEDIA_ROOT
@@ -20,7 +25,8 @@ class PrivateDocumentStorage(FileSystemStorage):
         )
 
 
-private_storage = PrivateDocumentStorage()
+# Current document storage: private Supabase bucket.
+private_storage = PrivateSupabaseStorage()
 
 
 def private_document_path(instance, filename):
@@ -33,7 +39,7 @@ class Document(models.Model):
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="owned_documents"
+        related_name="owned_documents",
     )
 
     title = models.CharField(max_length=200)
@@ -42,7 +48,7 @@ class Document(models.Model):
 
     file = models.FileField(
         upload_to=private_document_path,
-        storage=private_storage
+        storage=private_storage,
     )
 
     file_size = models.PositiveBigIntegerField(default=0)
@@ -65,25 +71,25 @@ class DocumentShare(models.Model):
     document = models.ForeignKey(
         Document,
         on_delete=models.CASCADE,
-        related_name="shares"
+        related_name="shares",
     )
 
     shared_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="document_shares_created"
+        related_name="document_shares_created",
     )
 
     shared_with = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="document_shares_received"
+        related_name="document_shares_received",
     )
 
     permission = models.CharField(
         max_length=10,
         choices=Permission.choices,
-        default=Permission.VIEW
+        default=Permission.VIEW,
     )
 
     is_active = models.BooleanField(default=True)
@@ -99,7 +105,7 @@ class DocumentShare(models.Model):
             models.UniqueConstraint(
                 fields=["document", "shared_with"],
                 condition=models.Q(is_active=True),
-                name="unique_active_document_share"
+                name="unique_active_document_share",
             )
         ]
 
